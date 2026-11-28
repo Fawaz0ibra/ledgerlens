@@ -107,3 +107,8 @@ release = [
     "datasets==5.2.0",
     "pillow==13.0.0",  # datasets needs it to store images (its "vision" extra)
 ]
+# Tools for the serving lessons (Module 2), such as counting tokens: `uv run --group serving ...`. Not in CI.
+serving = [
+    "huggingface-hub==2.4.0",
+    "tokenizers==0.23.3",
+]
