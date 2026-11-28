@@ -14,7 +14,8 @@ months later, on another machine or in CI.
 
 - **A public dataset repo on the Hugging Face Hub,** one release per generator version, tagged
   `v<version>` (`v0.3.0` first). Code loads it with `load_dataset(repo, revision="v0.3.0")`, so a run
-  names the data it used. The Hub repo is a git repo, so a tag can't move silently.
+  names the data it used. The repo's owner can delete a tag and recreate it on another commit, so a run
+  also records the release's commit hash (v0.3.0 is 68380c7).
 - **Parquet, one file per split,** built by `tools/hf-release/release.py` with `datasets` 5.2.0. A row
   holds the page as a PNG, a few columns to filter on (type, date, design, anomaly), and the page's whole
   ground-truth JSON as text. `records/` holds the buyers' records and the generator's `dataset.json`.
