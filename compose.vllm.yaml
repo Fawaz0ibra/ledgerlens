@@ -1,0 +1,33 @@
+# The local model server (lesson 2.2): vLLM serving Qwen3-1.7B on the RTX 3060 Ti, OpenAI-compatible on port 8000.
+#
+#   docker compose -f compose.vllm.yaml up -d      # first start downloads the weights (3.78 GiB) into the HF cache
+#   docker compose -f compose.vllm.yaml logs -f    # wait for "Application startup complete"
+#   docker compose -f compose.vllm.yaml down       # frees the GPU
+#
+# Kept apart from compose.yaml: the API stack runs on any machine, this one needs an NVIDIA GPU.
+services:
+  vllm:
+    # v0.34.0 (2026-11-16), pinned by digest: a tag can be moved to another build, a digest can't.
+    image: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
+    command:
+      - Qwen/Qwen3-1.7B
+      - --revision=70d244cc86ccca08cf5af4e1e306ecf908b1ad5e  # the model's commit on the Hub
+      # The model's own limit is 40,960 tokens, whose KV cache (4.38 GiB) doesn't fit next to the weights on 8 GB.
+      # A LedgerLens request is 1,737 tokens on average, 2,065 at p95; 4,096 is about twice that.
+      - --max-model-len=4096
+    ports:
+      - "8000:8000"
+    ipc: host  # PyTorch's worker processes share memory; Docker's default allows only 64 MB
+    volumes:
+      - ${HOME}/.cache/huggingface:/root/.cache/huggingface  # weights download once and outlive the container
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 10s
+      start_period: 180s  # loading, compiling and capturing CUDA graphs took about 90 s here

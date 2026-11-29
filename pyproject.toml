@@ -110,5 +110,6 @@ release = [
 # Tools for the serving lessons (Module 2), such as counting tokens: `uv run --group serving ...`. Not in CI.
 serving = [
     "huggingface-hub==2.4.0",
+    "openai==3.60.0",  # the client for any OpenAI-compatible server, vLLM included
     "tokenizers==0.23.3",
 ]
