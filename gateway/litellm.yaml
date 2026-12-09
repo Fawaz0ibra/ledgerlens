@@ -1,0 +1,43 @@
+# The LiteLLM gateway's models (lesson 2.4). Callers ask for a model_name; the gateway picks the deployment behind it.
+# Keys are read from the container's environment (os.environ/...), never written here.
+
+model_list:
+  # The self-hosted extractor: the vLLM server from compose.vllm.yaml, reached through Docker Desktop's host address.
+  - model_name: extractor
+    litellm_params:
+      model: hosted_vllm/Qwen/Qwen3-1.7B
+      api_base: http://host.docker.internal:8000/v1
+      api_key: unused
+      input_cost_per_token: 0  # our own GPU: no per-token bill
+      output_cost_per_token: 0
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+      max_parallel_requests: 16  # ADR 0010/0011: callers keep 16 in flight; over this the gateway answers 429
+
+  # Hosted models, the cheapest tier of each provider. Prices per token from the official pricing pages (read
+  # 2026-12-03): $0.10 / $0.50 per million input / output tokens for both. Written out so budgets don't depend on
+  # LiteLLM's own price list knowing these models.
+  - model_name: openai-luna
+    litellm_params:
+      model: openai/gpt-6-luna
+      api_key: os.environ/OPENAI_API_KEY
+      input_cost_per_token: 0.0000001
+      output_cost_per_token: 0.0000005
+  - model_name: claude-haiku
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/CLAUDE_API_KEY
+      input_cost_per_token: 0.0000001
+      output_cost_per_token: 0.0000005
+
+# For the extractor being down. They don't work yet for real extraction requests (temperature 0, schema,
+# vLLM-only settings); lesson 3.4 fixes that (ADR 0011).
+litellm_settings:
+  fallbacks:
+    - extractor: ["claude-haiku", "openai-luna"]  # if the extractor fails, try these hosted models
+    - openai-luna: ["claude-haiku"]  # if Luna fails, try Claude
+    - claude-haiku: ["openai-luna"]  # if Claude fails, try Luna
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY  # the admin key: creates virtual keys; callers never get it
+  database_url: os.environ/DATABASE_URL  # where virtual keys, budgets and spend are stored
