@@ -1,0 +1,48 @@
+# The model gateway (lesson 2.4): LiteLLM's proxy on port 4000, with a Postgres database for its keys and spend.
+# One OpenAI-compatible endpoint in front of the local vLLM server and the hosted models in gateway/litellm.yaml.
+#
+#   docker compose -f compose.gateway.yaml up -d
+#   docker compose -f compose.gateway.yaml logs -f gateway
+#   docker compose -f compose.gateway.yaml down        # the database volume stays
+#
+# Needs OPENAI_API_KEY, CLAUDE_API_KEY, LITELLM_MASTER_KEY and LITELLM_DB_PASSWORD in .env (see .env.example).
+# The vLLM server is a separate stack (compose.vllm.yaml); the gateway runs, and falls back, without it.
+name: ledgerlens-gateway
+
+services:
+  gateway:
+    # v1.108.23 (LTS, 2026-12-02), pinned by digest. LiteLLM's v1.107.0 images were replaced by malware for about
+    # two hours on 2026-10-21; releases are signed, so check this digest with cosign before changing it.
+    image: ghcr.io/berriai/litellm:v1.108.23@sha256:d770eb46b377f417c8de10b8ae33c82a86fe193fa639f3b7010588f4c37d068b
+    command: ["--config", "/app/litellm.yaml", "--port", "4000"]
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY:?set CLAUDE_API_KEY in .env}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env, see .env.example}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env}@db:5432/litellm
+    volumes:
+      - ./gateway/litellm.yaml:/app/litellm.yaml:ro
+    ports:
+      - "127.0.0.1:4000:4000"  # this machine only
+    extra_hosts:
+      - host.docker.internal:host-gateway  # how the gateway reaches vLLM's port 8000 on this machine
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18.6-trixie@sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81  # as compose.yaml
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_DB: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env}
+    volumes:
+      - gateway-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=litellm", "--dbname=litellm"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  gateway-db:

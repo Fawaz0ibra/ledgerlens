@@ -7,6 +7,10 @@ in flight.
 
     uv run --group serving python tools/serving-bench/bench.py data/release-0.3.0 --start 1000 --requests 1
 
+Through the gateway (lesson 2.4, ADR 0011), with the key in an environment variable and vLLM's own metrics:
+
+    LITELLM_MASTER_KEY=... uv run --group serving python tools/serving-bench/bench.py data/release-0.3.0         --url http://localhost:4000/v1 --key-env LITELLM_MASTER_KEY --metrics-url http://localhost:8000/metrics         --model extractor
+
 Definitions, the same as vLLM's own benchmark (`vllm bench serve`):
     TTFT      time to first token: request sent -> first piece of the answer received
     TPOT      time per output token: (E2E - TTFT) / (output tokens - 1), the average gap after the first token
@@ -22,6 +26,7 @@ once scheduled (prefill) and how long it took after that (decode).
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -123,6 +128,8 @@ async def main() -> None:
     parser.add_argument("--requests", type=int, default=10, help="how many requests to send (default 10)")
     parser.add_argument("--concurrency", type=int, default=1, help="requests in flight at once (default 1)")
     parser.add_argument("--url", default="http://localhost:8000/v1", help="the server's OpenAI-compatible base URL")
+    parser.add_argument("--key-env", help="the environment variable holding the API key (a gateway needs one)")
+    parser.add_argument("--metrics-url", help="vLLM's /metrics (default: --url with /v1 replaced by /metrics)")
     parser.add_argument(
         "--warmup",
         type=int,
@@ -133,6 +140,7 @@ async def main() -> None:
     parser.add_argument("--slo-ttft", type=float, help="goodput: TTFT must be at most this many ms")
     parser.add_argument("--slo-tpot", type=float, help="goodput: TPOT must be at most this many ms")
     parser.add_argument("--slo-e2e", type=float, help="goodput: E2E must be at most this many seconds")
+    parser.add_argument("--model", help="the model to use (default: the first model the server lists at /v1/models)")
     args = parser.parse_args()
 
     every = sorted(args.folder.glob("[0-9]*.json"))
@@ -140,13 +148,13 @@ async def main() -> None:
     if not paths:
         parser.error(f"--start {args.start} is past the last invoice ({len(every) - 1})")
     texts = [page_text(GroundTruth.model_validate_json(p.read_text(encoding="utf-8"))) for p in paths]
-    client = AsyncOpenAI(base_url=args.url, api_key="unused")
-    model = (await client.models.list()).data[0].id
+    client = AsyncOpenAI(base_url=args.url, api_key=os.environ[args.key_env] if args.key_env else "unused")
+    model = args.model or (await client.models.list()).data[0].id
     extra = NO_THINKING if args.no_schema else NO_THINKING | ENFORCED
     # Warm-up requests use the folder's last invoices, so they never put a measured invoice in the prefix cache.
     for p in every[-args.warmup :] if args.warmup else []:
         await send(client, model, page_text(GroundTruth.model_validate_json(p.read_text(encoding="utf-8"))), extra)
-    metrics_url = args.url.removesuffix("/v1") + "/metrics"
+    metrics_url = args.metrics_url or args.url.removesuffix("/v1") + "/metrics"
     before = server_totals(metrics_url)
     print(
         f"model {model}, {len(texts)} requests from invoice {paths[0].stem}, concurrency {args.concurrency}, "
