@@ -14,14 +14,16 @@ services:
     # v1.108.23 (LTS, 2026-12-02), pinned by digest. LiteLLM's v1.107.0 images were replaced by malware for about
     # two hours on 2026-10-21; releases are signed, so check this digest with cosign before changing it.
     image: ghcr.io/berriai/litellm:v1.108.23@sha256:d770eb46b377f417c8de10b8ae33c82a86fe193fa639f3b7010588f4c37d068b
-    command: ["--config", "/app/litellm.yaml", "--port", "4000"]
+    command: ["--config", "/app/gateway/litellm.yaml", "--port", "4000"]
     environment:
       OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:?set CLAUDE_API_KEY in .env}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env, see .env.example}
       DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env}@db:5432/litellm
     volumes:
-      - ./gateway/litellm.yaml:/app/litellm.yaml:ro
+      # The folder, not the file: a file mount is tied to the file the container started with, and an editor that
+      # saves by writing a new file and renaming it leaves the mount pointing at nothing (hit in lesson 2.5).
+      - ./gateway:/app/gateway:ro
     ports:
       - "127.0.0.1:4000:4000"  # this machine only
     extra_hosts:

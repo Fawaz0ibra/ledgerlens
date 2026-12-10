@@ -33,10 +33,17 @@ model_list:
 # For the extractor being down. They don't work yet for real extraction requests (temperature 0, schema,
 # vLLM-only settings); lesson 3.4 fixes that (ADR 0011).
 litellm_settings:
+  # Whole answers, keyed on a hash of the request (lesson 2.5). "local" is this process's memory: emptied by a
+  # restart and not shared between gateway workers. One hour, then an answer is computed again.
+  cache: true
+  cache_params:
+    type: local
+    ttl: 3600
   fallbacks:
     - extractor: ["claude-haiku", "openai-luna"]  # if the extractor fails, try these hosted models
     - openai-luna: ["claude-haiku"]  # if Luna fails, try Claude
     - claude-haiku: ["openai-luna"]  # if Claude fails, try Luna
+  enable_caching_on_provider_specific_optional_params: True # allow caching even if the request has provider-specific optional parameters
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY  # the admin key: creates virtual keys; callers never get it
