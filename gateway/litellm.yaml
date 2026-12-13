@@ -43,7 +43,7 @@ litellm_settings:
     - extractor: ["claude-haiku", "openai-luna"]  # if the extractor fails, try these hosted models
     - openai-luna: ["claude-haiku"]  # if Luna fails, try Claude
     - claude-haiku: ["openai-luna"]  # if Claude fails, try Luna
-  enable_caching_on_provider_specific_optional_params: True # allow caching even if the request has provider-specific optional parameters
+  enable_caching_on_provider_specific_optional_params: True # tells LiteLLM to include non-standard, provider-specific optional parameters in the response cache key instead of only standard OpenAI parameters. This helps prevent cache collisions when provider-specific options change the output
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY  # the admin key: creates virtual keys; callers never get it

@@ -113,3 +113,8 @@ serving = [
     "openai==3.60.0",  # the client for any OpenAI-compatible server, vLLM included
     "tokenizers==0.23.3",
 ]
+# The decision-model evaluation (tools/decision-eval, lesson 2.6, ADR 0013): laya and the PyTorch it needs.
+# `uv run --group decisions ...`. Not in CI or the API image.
+decisions = [
+    "laya==0.6.0",
+]
